@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab
+  namespace: gitlab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gitlab
+  template:
+    metadata:
+      labels:
+        app: gitlab
+    spec:
+      containers:
+      - name: gitlab
+        image: gitlab/gitlab-ce:17.2.1-ce.0
+        imagePullPolicy: IfNotPresent
+
+        env:
+        - name: GITLAB_OMNIBUS_CONFIG
+          value: |
+            external_url 'http://gitlab.d2-india.com'
+
+            nginx['listen_port'] = 80
+            nginx['listen_https'] = false
+
+            ###########################################
+            # Memory optimisation
+            ###########################################
+            puma['worker_processes'] = 2
+            puma['min_threads'] = 2
+            puma['max_threads'] = 4
+
+            sidekiq['concurrency'] = 5
+
+            ###########################################
+            # Disable Prometheus (saves memory)
+            ###########################################
+            prometheus_monitoring['enable'] = false
+
+            ###########################################
+            # Disable unnecessary services
+            ###########################################
+            alertmanager['enable'] = false
+            node_exporter['enable'] = false
+            redis_exporter['enable'] = false
+            postgres_exporter['enable'] = false
+            gitlab_exporter['enable'] = false
+
+        ports:
+        - containerPort: 80
+        - containerPort: 443
+        - containerPort: 22
+
+        resources:
+          requests:
+            cpu: "2"
+            memory: "4Gi"
+          limits:
+            cpu: "4"
+            memory: "8Gi"
+
+        volumeMounts:
+        - name: config
+          mountPath: /etc/gitlab
+
+        - name: logs
+          mountPath: /var/log/gitlab
+
+        - name: data
+          mountPath: /var/opt/gitlab
+
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: gitlab-config-pvc
+
+      - name: logs
+        persistentVolumeClaim:
+          claimName: gitlab-logs-pvc
+
+      - name: data
+        persistentVolumeClaim:
+          claimName: gitlab-data-pvc
+      
